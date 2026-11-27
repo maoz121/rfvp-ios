@@ -1,0 +1,42 @@
+name: RFVP iPhone launcher
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  launcher:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+      - name: Build launcher
+        env:
+          COPYFILE_DISABLE: "1"
+        run: |
+          bash platform/scripts/build_ios_xcframework.sh
+          bash platform/scripts/package_ios_altstore_ipa.sh
+          unzip -tq dist/ios/RFVPLauncher.ipa
+          test -n "$(unzip -Z1 dist/ios/RFVPLauncher.ipa | grep -E '^Payload/[^/]+\.app/Info\.plist$')"
+          app_dirs=(dist/ios/build/Payload/*.app)
+          test "${#app_dirs[@]}" -eq 1
+          app="${app_dirs[0]}"
+          test -s "$app/BIZUDGothic-License.txt"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          lipo -verify_arch arm64 "$app/$executable"
+          xcrun vtool -show-build "$app/$executable" | grep -Eq 'platform IOS$'
+          if codesign --verify "$app" 2>/dev/null; then
+            codesign -dv --verbose=2 "$app" 2>&1
+          else
+            echo "No verifiable application signature before AltStore signing"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rfvp-iphone-launcher
+          path: dist/ios/RFVPLauncher.ipa
+          if-no-files-found: error
