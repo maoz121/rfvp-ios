@@ -28,7 +28,7 @@ jobs:
           app="${app_dirs[0]}"
           test -s "$app/BIZUDGothic-License.txt"
           executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
-          lipo -verify_arch arm64 "$app/$executable"
+          lipo "$app/$executable" -verify_arch arm64
           xcrun vtool -show-build "$app/$executable" | grep -Eq 'platform IOS$'
           if codesign --verify "$app" 2>/dev/null; then
             codesign -dv --verbose=2 "$app" 2>&1
