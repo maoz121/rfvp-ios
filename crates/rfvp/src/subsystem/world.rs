@@ -178,6 +178,10 @@ pub struct GameData {
 }
 
 impl GameData {
+    pub(crate) fn primary_pointer_down(&mut self) {
+        self.inputs_manager.dialogue_mouse_down(&mut self.motion_manager.text_manager);
+    }
+
     /// Initialize a `GameData` at `dst` with the same values as `GameData::default()`,
     /// but without creating a large temporary on the stack.
     ///

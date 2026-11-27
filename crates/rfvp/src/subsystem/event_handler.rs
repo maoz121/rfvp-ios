@@ -44,7 +44,7 @@ pub fn update_input_events(
         WindowEvent::MouseInput { state, button, .. } => match state {
             winit::event::ElementState::Pressed => {
                 if *button == MouseButton::Left {
-                    data.inputs_manager.notify_mouse_down(KeyCode::MouseLeft);
+                    data.primary_pointer_down();
                 } else if *button == MouseButton::Right {
                     data.inputs_manager.notify_mouse_down(KeyCode::MouseRight);
                 }

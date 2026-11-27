@@ -1846,7 +1846,7 @@ impl App {
             gd.inputs_manager.set_mouse_in(in_content);
 
             match phase {
-                0 => gd.inputs_manager.notify_mouse_down(KeyCode::MouseLeft),
+                0 => gd.primary_pointer_down(),
                 2 | 3 => gd.inputs_manager.notify_mouse_up(KeyCode::MouseLeft),
                 _ => {}
             }
@@ -2058,7 +2058,7 @@ impl App {
             gd.inputs_manager.set_mouse_in(in_content);
 
             match phase {
-                0 => gd.inputs_manager.notify_mouse_down(KeyCode::MouseLeft),
+                0 => gd.primary_pointer_down(),
                 2 | 3 => gd.inputs_manager.notify_mouse_up(KeyCode::MouseLeft),
                 _ => {}
             }

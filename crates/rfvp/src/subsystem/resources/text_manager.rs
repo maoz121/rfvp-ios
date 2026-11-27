@@ -684,6 +684,7 @@ fn extract_font_face_name(bytes: &[u8]) -> Option<String> {
 pub struct FontEnumerator {
     // Optional private game font for ordinary built-in text styles.
     ordinary_text_font: Option<Font>,
+    instant_lines: std::collections::HashSet<String>,
     // Default fallback font used when a requested font is missing.
     default_font: Font,
 
@@ -788,6 +789,7 @@ impl FontEnumerator {
 
         Self {
             ordinary_text_font: None,
+            instant_lines: Default::default(),
             default_font: msgothic.clone(),
             sys_ms_gothic: msgothic,
             sys_ms_mincho: msmincho,
@@ -877,6 +879,12 @@ impl FontEnumerator {
         // would dangle; hosts re-apply the forced font after re-initialization.
         self.forced_font_id = None;
 
+        let lines = app_base_path().get_path().join("instant-lines.txt");
+        self.instant_lines = match fs::read_to_string(lines) {
+            Ok(lines) => lines.lines().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect(),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Default::default(),
+            Err(err) => return Err(err.into()),
+        };
         let ordinary = app_base_path().get_path().join("ordinary-text.ttf");
         self.ordinary_text_font = if ordinary.is_file() {
             let face = load_font_file(&ordinary)?
@@ -2054,6 +2062,21 @@ impl TextItem {
         Self::normalize_reveal_speed_units(eff_speed)
     }
 
+    fn finish_reveal(&mut self) {
+        let target = self.total_chars;
+        if self.visible_chars != target || self.pending_wait_ms != 0 || self.pending_special_wait {
+            self.visible_chars = target;
+            self.pending_wait_ms = 0;
+            self.pending_special_wait = false;
+            self.reveal_carry = 0;
+            self.next_wait_index = self.wait_points.len();
+            if !self.layout_dirty {
+                self.apply_reveal_delta_to_current_target();
+            }
+            self.dirty = true;
+        }
+    }
+
     fn reveal_is_complete(&self) -> bool {
         self.visible_chars >= self.total_chars
             && self.next_wait_index >= self.wait_points.len()
@@ -3153,6 +3176,10 @@ impl TextItem {
 
         line_has_any = false;
         self.total_chars = total_required_units.max(0) as usize;
+        #[cfg(not(feature = "no_std"))]
+        if fonts.instant_lines.contains(self.content_text.trim()) && self.wait_points.is_empty() {
+            self.visible_chars = self.total_chars;
+        }
         if self.speed == 0 {
             self.visible_chars = self.total_chars;
         } else if self.visible_chars > self.total_chars {
@@ -3363,6 +3390,20 @@ impl TextManager {
         }
     }
 
+    pub(crate) fn finish_dialogue_on_press(&mut self) -> bool {
+        // Asynchronous dialogue (TextSkip 3) is commonly in slot zero.
+        // Synchronous TextPrint may belong to any slot.
+        let mut consumed = false;
+        for (slot, t) in self.items.iter_mut().enumerate() {
+            if t.loaded && !t.is_suspended && (t.sync_wait_active || (slot == 0 && t.skip_mode == 3))
+                && t.visible_chars < t.total_chars {
+                t.finish_reveal();
+                consumed = true;
+            }
+        }
+        consumed
+    }
+
     /// Force-reveal all characters for every loaded, non-suspended slot.
     ///
     /// This is used to implement the original engine's behavior where holding Ctrl
@@ -3378,18 +3419,7 @@ impl TextManager {
             if t.is_suspended {
                 continue;
             }
-            let target = t.total_chars;
-            if t.visible_chars != target || t.pending_wait_ms != 0 || t.pending_special_wait {
-                t.visible_chars = target;
-                t.pending_wait_ms = 0;
-                t.pending_special_wait = false;
-                t.reveal_carry = 0;
-                t.next_wait_index = t.wait_points.len();
-                if !t.layout_dirty {
-                    t.apply_reveal_delta_to_current_target();
-                }
-                t.dirty = true;
-            }
+            t.finish_reveal();
         }
     }
 
@@ -3991,6 +4021,49 @@ mod hidpi_surface_tests {
         assert!(item.full_buffer.is_empty());
         assert_eq!(item.pixel_buffer.capacity(), 0);
         assert_eq!(item.full_buffer.capacity(), 0);
+    }
+
+    #[cfg(not(feature = "no_std"))]
+    #[test]
+    #[ignore = "requires private game directory with opening and dialogue saves"]
+    fn private_moon_opening_and_two_click_dialogue() {
+        use super::super::input_manager::{InputManager, KeyCode};
+        use crate::subsystem::save_state::try_decode_state_chunk_v1;
+        let root = app_base_path().get_path().to_owned();
+        let mut fonts = FontEnumerator::new();
+        fonts.init_fontface().unwrap();
+        assert_eq!(fonts.instant_lines.len(), 5);
+        for (slot, instant) in [("004", true), ("001", false)] {
+            let bytes = fs::read(root.join(format!("save/rfvp_s{slot}.bin"))).unwrap();
+            let state = try_decode_state_chunk_v1(&bytes).unwrap().unwrap();
+            let mut manager = TextManager::new();
+            manager.apply_snapshot_v1(&state.motion.text_manager);
+            let gaiji = GaijiManager::new();
+            manager.rasterize_slot_if_needed(0, &fonts, &gaiji, true).unwrap();
+            let item = &manager.items[0];
+            assert!(item.total_chars > 0);
+            assert_eq!(item.reveal_is_complete(), instant);
+            assert_eq!(item.pixel_buffer == item.full_buffer, instant);
+            if !instant {
+                for mode in [0, 1] {
+                    let mut input = InputManager::new();
+                    input.set_click(mode);
+                    manager.apply_snapshot_v1(&state.motion.text_manager);
+                    manager.rasterize_slot_if_needed(0, &fonts, &gaiji, true).unwrap();
+                    input.dialogue_mouse_down(&mut manager);
+                    input.begin_frame();
+                    assert_eq!(input.get_input_down() | input.get_input_state(), 0);
+                    input.notify_mouse_up(KeyCode::MouseLeft);
+                    input.begin_frame();
+                    assert_eq!(input.get_input_up(), 0);
+                    assert!(input.get_event().is_none());
+                    assert_eq!(manager.items[0].pixel_buffer, manager.items[0].full_buffer);
+                    input.dialogue_mouse_down(&mut manager);
+                    input.notify_mouse_up(KeyCode::MouseLeft);
+                    assert!(input.get_event().is_some());
+                }
+            }
+        }
     }
 
     #[test]

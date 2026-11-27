@@ -130,6 +130,7 @@ pub struct InputManager {
     control_is_masked: bool,
     control_is_pulse: bool,
     suppress_next_mouse: u8,
+    consumed_text_press: bool,
 
     input_down_pending: u32,
     input_up_pending: u32,
@@ -166,6 +167,7 @@ impl InputManager {
             control_is_masked: false,
             control_is_pulse: false,
             suppress_next_mouse: 0,
+            consumed_text_press: false,
             current_index: 0,
             next_index: 0,
             new_input_state: 0,
@@ -436,6 +438,15 @@ impl InputManager {
         }
     }
 
+    pub(crate) fn dialogue_mouse_down(&mut self, text: &mut super::text_manager::TextManager) {
+        if self.suppress_next_mouse == 0 && text.finish_dialogue_on_press() {
+            self.consumed_text_press = true;
+            return;
+        }
+        self.consumed_text_press = false;
+        self.notify_mouse_down(KeyCode::MouseLeft);
+    }
+
     pub fn notify_mouse_down(&mut self, keycode: KeyCode) {
         // Snapshot cursor position outside the guard.
         let (x, y) = (self.cursor_x, self.cursor_y);
@@ -476,6 +487,10 @@ impl InputManager {
     }
 
     pub fn notify_mouse_up(&mut self, keycode: KeyCode) {
+        if matches!(keycode, KeyCode::MouseLeft) && self.consumed_text_press {
+            self.consumed_text_press = false;
+            return;
+        }
         // Snapshot cursor position outside the guard.
         let (x, y) = (self.cursor_x, self.cursor_y);
 
