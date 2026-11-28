@@ -647,7 +647,7 @@ pub fn text_print(game_data: &mut GameData, id: &Variant, content: &Variant) -> 
             game_data
                 .motion_manager
                 .text_manager
-                .set_text_content(id, s);
+                .set_const_text_content(id, s, *addr);
             super::legacy::on_legacy_text_print(s, id);
             let _ =
                 game_data

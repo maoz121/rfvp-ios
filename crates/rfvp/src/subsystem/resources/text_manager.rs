@@ -1395,6 +1395,7 @@ pub struct TextItem {
     // Runtime-only sync-print wait state used by preview slots.
     sync_wait_thread: Option<u32>,
     sync_wait_active: bool,
+    passive_preview: bool,
 }
 
 impl TextItem {
@@ -1454,6 +1455,7 @@ impl TextItem {
             layout_dirty: false,
             sync_wait_thread: None,
             sync_wait_active: false,
+            passive_preview: false,
         }
     }
 
@@ -2021,6 +2023,7 @@ impl TextItem {
             self.wait_control_mode,
         );
 
+        self.passive_preview = false;
         self.text_content = content_text.to_string();
         self.content_text = content_text.to_string();
         self.content_items = items;
@@ -3271,6 +3274,7 @@ pub enum TextSlotSurfaceUpdate {
 }
 
 pub struct TextManager {
+    pub(crate) preview_text_addr: Option<u32>,
     pub items: Vec<TextItem>,
     /// Bitmap for script const-string offsets (< 0x800000). Each bit marks whether it has been seen.
     pub readed_text: Vec<u32>,
@@ -3288,6 +3292,7 @@ impl Default for TextManager {
 impl TextManager {
     pub fn new() -> Self {
         Self {
+            preview_text_addr: None,
             items: vec![TextItem::new(); 32],
             // The PlayStation keeps one bit per 8 bytes of script, grown as text is read: the
             // full map is 1 MiB, half its RAM.
@@ -3395,7 +3400,7 @@ impl TextManager {
         // Synchronous TextPrint may belong to any slot.
         let mut consumed = false;
         for (slot, t) in self.items.iter_mut().enumerate() {
-            if t.loaded && !t.is_suspended && (t.sync_wait_active || (slot == 0 && t.skip_mode == 3))
+            if t.loaded && !t.is_suspended && !t.passive_preview && (t.sync_wait_active || (slot == 0 && t.skip_mode == 3))
                 && t.visible_chars < t.total_chars {
                 t.finish_reveal();
                 consumed = true;
@@ -3651,6 +3656,11 @@ impl TextManager {
 
     pub fn set_text_speed(&mut self, id: i32, speed: i32) {
         self.items[id as usize].set_speed(speed);
+    }
+
+    pub fn set_const_text_content(&mut self, id: i32, content: &str, addr: u32) {
+        self.set_text_content(id, content);
+        self.items[id as usize].passive_preview = self.preview_text_addr == Some(addr);
     }
 
     pub fn set_text_content(&mut self, id: i32, content_text: &str) {
@@ -4063,6 +4073,20 @@ mod hidpi_surface_tests {
                     assert!(input.get_event().is_some());
                 }
             }
+        }
+    }
+
+    #[test]
+    fn settings_preview_leaves_click_for_menu() {
+        let mut manager = TextManager::new();
+        manager.preview_text_addr = Some(123);
+        manager.set_text_buff(20, 100, 40);
+        for (addr, expected) in [(123, false), (124, true)] {
+            manager.set_const_text_content(20, "sample", addr);
+            manager.items[20].total_chars = 10;
+            manager.arm_sync_print_wait(20, 15);
+            assert_eq!(manager.finish_dialogue_on_press(), expected);
+            assert_eq!(manager.items[20].visible_chars == 10, expected);
         }
     }
 

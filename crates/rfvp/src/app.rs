@@ -2252,6 +2252,11 @@ impl AppBuilder {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn with_vfs(mut self, nls: Nls) -> anyhow::Result<Self> {
         self.world.vfs = crate::utils::file::desktop_vfs(nls)?;
+        let config_path = crate::utils::file::app_base_path().join("config.toml");
+        if let Ok(raw) = std::fs::read_to_string(config_path.get_path()) {
+            self.world.motion_manager.text_manager.preview_text_addr =
+                crate::game_config::GameConfig::parse(&raw).map_err(anyhow::Error::msg)?.preview_text_addr;
+        }
         self.world
             .save_manager
             .set_storage(Some(crate::utils::file::desktop_storage()));

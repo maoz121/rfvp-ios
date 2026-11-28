@@ -32,6 +32,8 @@ pub struct GameConfig {
     pub nls: Option<Nls>,
     /// BIN index filename encoding. None keeps the caller's existing encoding.
     pub pack_nls: Option<Nls>,
+    /// Script string offset of the looping settings preview, if present.
+    pub preview_text_addr: Option<u32>,
 }
 
 impl GameConfig {
@@ -74,6 +76,9 @@ impl GameConfig {
                             .parse()
                             .map_err(|err| format!("line {line_no}: {err}"))?,
                     );
+                }
+                "preview_text_addr" => {
+                    config.preview_text_addr = Some(value.parse().map_err(|_| format!("line {line_no}: invalid preview text address"))?);
                 }
                 "pack_nls" => {
                     config.pack_nls = Some(
