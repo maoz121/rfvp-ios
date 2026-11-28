@@ -15,6 +15,8 @@ jobs:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
       - name: Install XcodeGen
         run: command -v xcodegen || brew install xcodegen
+      - name: Test touch frame delivery
+        run: cat platform/ios/RFVPLauncher/RFVPLauncher/GameTouchFrames.swift platform/tests/ios-tap.swift | swift -
       - name: Build launcher
         env:
           SAKURA_STANDALONE: "1"

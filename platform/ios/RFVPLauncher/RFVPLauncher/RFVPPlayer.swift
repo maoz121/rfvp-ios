@@ -197,6 +197,7 @@ final class RFVPMetalView: UIView {
 // MARK: - UIViewController that owns the engine + CADisplayLink
 
 final class RFVPPlayerViewController: UIViewController {
+    private var touchFrames = GameTouchFrames()
     private let gameRoot: String
     private let nls: String
     private let onExit: () -> Void
@@ -234,8 +235,8 @@ final class RFVPPlayerViewController: UIViewController {
 
         metalView.onTouch = { [weak self] phase, x, y in
             guard let self = self else { return }
-            guard let h = self.handle else { return }
-            rfvp_ios_touch(h, phase, x, y)
+            guard self.handle != nil else { return }
+            self.touchFrames.enqueue(phase, x, y)
         }
 
         metalView.onMouseButton = { [weak self] button, phase, x, y in
@@ -374,6 +375,9 @@ final class RFVPPlayerViewController: UIViewController {
         let clamped = min(max(dtSec, 0.0), 0.2)
         let dtMs = UInt32((clamped * 1000.0).rounded(.toNearestOrAwayFromZero))
 
+        if let event = touchFrames.next() {
+            rfvp_ios_touch(handle, event.phase, event.x, event.y)
+        }
         let status = rfvp_ios_step(handle, dtMs)
         if status != 0 {
             onExit()
