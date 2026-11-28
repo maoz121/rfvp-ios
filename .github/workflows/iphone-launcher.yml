@@ -17,6 +17,7 @@ jobs:
         run: command -v xcodegen || brew install xcodegen
       - name: Build launcher
         env:
+          SAKURA_STANDALONE: "1"
           COPYFILE_DISABLE: "1"
         run: |
           bash platform/scripts/build_ios_xcframework.sh

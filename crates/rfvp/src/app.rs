@@ -2258,6 +2258,13 @@ impl AppBuilder {
         Ok(self)
     }
 
+    #[cfg(target_os = "ios")]
+    pub(crate) fn with_ios_save_root(mut self, root: &std::path::Path) -> Self {
+        let storage = crate::host_api::std_fs::StdDir::new(root.to_path_buf());
+        self.world.save_manager.set_storage(Some(std::sync::Arc::new(storage)));
+        self
+    }
+
     /// The browser build has no game folder on disk; it hands over its files with
     /// [`Self::with_wasm_vfs`].
     #[cfg(target_arch = "wasm32")]

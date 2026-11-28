@@ -51,7 +51,11 @@ rm -rf "$DERIVED" "$PAYLOAD"
 mkdir -p "$DERIVED" "$PAYLOAD"
 
 echo "[ios] Building (unsigned)..."
-xcodebuild   -project "$XCODEPROJ"   -scheme "$SCHEME"   -configuration "$CONFIG"   -sdk iphoneos   -derivedDataPath "$DERIVED"   CODE_SIGNING_ALLOWED=NO   CODE_SIGNING_REQUIRED=NO   CODE_SIGN_IDENTITY=""   build
+build_settings=()
+if [[ "${SAKURA_STANDALONE:-0}" == "1" ]]; then
+  build_settings+=(PRODUCT_BUNDLE_IDENTIFIER=com.maoz121.sakuramoyu 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SAKURA_STANDALONE')
+fi
+xcodebuild "${build_settings[@]}" -project "$XCODEPROJ"   -scheme "$SCHEME"   -configuration "$CONFIG"   -sdk iphoneos   -derivedDataPath "$DERIVED"   CODE_SIGNING_ALLOWED=NO   CODE_SIGNING_REQUIRED=NO   CODE_SIGN_IDENTITY=""   build
 
 APP_PATH="$DERIVED/Build/Products/$CONFIG-iphoneos/RFVP.app"
 if [[ ! -d "$APP_PATH" ]]; then
@@ -60,6 +64,11 @@ fi
 [[ -d "$APP_PATH" ]] || { echo "ERROR: Built app not found." >&2; exit 1; }
 
 cp -R "$APP_PATH" "$PAYLOAD/"
+if [[ "${SAKURA_STANDALONE:-0}" == "1" ]]; then
+  plist="$PAYLOAD/$(basename "$APP_PATH")/Info.plist"
+  /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName 樱花萌放' "$plist" 2>/dev/null || /usr/libexec/PlistBuddy -c 'Add :CFBundleDisplayName string 樱花萌放' "$plist"
+  [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" == "com.maoz121.sakuramoyu" ]]
+fi
 
 IPA_OUT="$DIST_DIR/RFVPLauncher.ipa"
 rm -f "$IPA_OUT"

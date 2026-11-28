@@ -4,14 +4,15 @@ import QuartzCore
 
 // MARK: - Rust FFI (iOS host-mode)
 
-@_silgen_name("rfvp_ios_create")
+@_silgen_name("rfvp_ios_create_with_storage")
 private func rfvp_ios_create(
     _ uiView: UnsafeMutableRawPointer,
     _ widthPx: UInt32,
     _ heightPx: UInt32,
     _ nativeScaleFactor: Double,
     _ gameRootUtf8: UnsafePointer<CChar>,
-    _ nlsUtf8: UnsafePointer<CChar>
+    _ nlsUtf8: UnsafePointer<CChar>,
+    _ saveRootUtf8: UnsafePointer<CChar>
 ) -> UnsafeMutableRawPointer?
 
 @_silgen_name("rfvp_ios_step")
@@ -302,9 +303,28 @@ final class RFVPPlayerViewController: UIViewController {
     private func createEngineIfNeeded(wPx: UInt32, hPx: UInt32, scale: Double) {
         let viewPtr = UnsafeMutableRawPointer(Unmanaged.passUnretained(metalView).toOpaque())
 
+        let bundledGame = Bundle.main.bundleURL.appendingPathComponent("Game", isDirectory: true)
+        var saveRoot = gameRoot
+        if URL(fileURLWithPath: gameRoot).standardizedFileURL.path == bundledGame.standardizedFileURL.path {
+            do {
+                let support = try FileManager.default.url(for: .applicationSupportDirectory,
+                    in: .userDomainMask, appropriateFor: nil, create: true)
+                let root = support.appendingPathComponent("SakuraMoyu", isDirectory: true)
+                try FileManager.default.createDirectory(at: root.appendingPathComponent("save"),
+                    withIntermediateDirectories: true)
+                saveRoot = root.path
+            } catch {
+                NSLog("Cannot prepare game save directory: %@", error.localizedDescription)
+                onExit()
+                return
+            }
+        }
+
         gameRoot.withCString { gameC in
             nls.withCString { nlsC in
-                let hnd = rfvp_ios_create(viewPtr, wPx, hPx, scale, gameC, nlsC)
+                let hnd = saveRoot.withCString { storageC in
+                    rfvp_ios_create(viewPtr, wPx, hPx, scale, gameC, nlsC, storageC)
+                }
                 self.handle = hnd
                 self.lastDrawableSizePx = (wPx, hPx)
                 self.lastScale = scale

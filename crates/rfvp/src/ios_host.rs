@@ -43,6 +43,7 @@ fn build_app(
     surface_h: u32,
     native_scale_factor: f64,
     game_root: &str,
+    save_root: &str,
     nls: Nls,
 ) -> Result<Box<App>> {
     set_base_path(game_root);
@@ -57,7 +58,8 @@ fn build_app(
         .with_window_title(&title)
         .with_window_size(virtual_size)
         .with_parser(parser)
-        .with_vfs(nls)?;
+        .with_vfs(nls)?
+        .with_ios_save_root(std::path::Path::new(save_root));
 
     builder.build_ios(
         view,
@@ -83,6 +85,23 @@ pub unsafe extern "C" fn rfvp_ios_create(
     game_root_utf8: *const c_char,
     nls_utf8: *const c_char,
 ) -> *mut c_void {
+    rfvp_ios_create_with_storage(ui_view, surface_width, surface_height, native_scale_factor,
+        game_root_utf8, nls_utf8, game_root_utf8)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rfvp_ios_create_with_storage(
+    ui_view: *mut c_void,
+    surface_width: u32,
+    surface_height: u32,
+    native_scale_factor: f64,
+    game_root_utf8: *const c_char,
+    nls_utf8: *const c_char,
+    save_root_utf8: *const c_char,
+) -> *mut c_void {
+    let Ok(save_root) = cstr_to_string(save_root_utf8) else {
+        return std::ptr::null_mut();
+    };
     let view = match NonNull::new(ui_view) {
         Some(v) => v,
         None => {
@@ -123,6 +142,7 @@ pub unsafe extern "C" fn rfvp_ios_create(
         surface_height,
         native_scale_factor,
         &root,
+        &save_root,
         nls,
     ) {
         Ok(app) => {
